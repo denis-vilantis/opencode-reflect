@@ -1,0 +1,32 @@
+{
+  "name": "opencode-reflect",
+  "version": "0.1.0",
+  "description": "Capture and consolidate learnings from OpenCode sessions into AGENTS.md",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "bun build src/index.ts --outdir dist --target bun --format esm && tsc --emitDeclarationOnly && cp src/*.md dist/",
+    "clean": "rm -rf dist",
+    "prepublishOnly": "bun run clean && bun run build",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "author": "Denis",
+  "license": "MIT",
+  "dependencies": {
+    "@opencode-ai/plugin": "1.1.56",
+    "@opencode-ai/sdk": "1.1.56"
+  },
+  "devDependencies": {
+    "bun-types": "1.3.6",
+    "typescript": "^5.7.3"
+  }
+}

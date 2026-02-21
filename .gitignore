@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.tgz
+*.bak
+.DS_Store
+.reflect-pending.json
+result
+.sisyphus/
+~/

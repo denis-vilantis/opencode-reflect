@@ -1,0 +1,63 @@
+---
+description: "Consolidate captured learnings into AGENTS.md with user approval"
+allowed-tools: [reflect_queue, reflect_scan, read, write, edit, bash, grep, glob]
+---
+
+# /reflect — Learning Consolidation
+
+You are running the `/reflect` command. Your job is to process captured learnings from the queue and session history, then consolidate them into AGENTS.md with user approval.
+
+## Available Tools
+
+**Plugin tools:**
+- `reflect_queue(action)` - Read/count/clear the learning queue
+- `reflect_scan(historyDays?, session_id?, limit?, includeToolRejections?)` - Scan session history for patterns
+
+**Built-in tools:**
+- `read` / `write` / `edit` - File operations for reading and updating AGENTS.md
+- `grep` / `glob` - Search for existing learnings to avoid duplicates
+- `bash` - Run formatters or other commands
+
+## Execution Workflow
+
+### Phase 1: Gather Learnings
+
+1. **Read queue**: `reflect_queue({ action: "read" })` → get queued entries
+2. **Scan history**: If the user asks to scan history, use `reflect_scan({ historyDays: N })` where N is the number of days they mention (default: scan current session only with no historyDays)
+3. **Combine**: Merge queue + scanned learnings
+
+### Phase 2: Deduplicate & Prioritize
+
+You perform deduplication as reasoning — no special tools needed.
+
+- Remove entries with identical or highly similar text (fuzzy word overlap)
+- Use `grep` to search for learnings already present in the target file. Skip any that are already documented.
+- Prioritize recent learnings over older ones.
+
+### Phase 3: Determine Target
+
+1. If user specifies a file → use that file
+2. If user says "global" → `~/.config/opencode/AGENTS.md`
+3. Otherwise → project AGENTS.md
+
+### Phase 4: Present Changes
+
+1. Read the target file with `read`
+2. Group learnings by category (git, code style, workflow, etc.)
+3. Show the user what will be added and where
+4. If user asked for a dry run, display preview only — do not write.
+5. Otherwise, show summary and ask user for approval before writing.
+
+### Phase 5: Write Changes
+
+For each approved change:
+1. Use `edit` to insert learnings into the appropriate section
+2. Clear queue: `reflect_queue({ action: "clear" })`
+
+## Rules
+
+1. **Never auto-write** without showing the user what will change
+2. **Never clear the queue** if writes fail
+3. **Always check for duplicates** against existing AGENTS.md content
+4. **Always group related learnings** into coherent sections
+5. **Always show progress** for long operations

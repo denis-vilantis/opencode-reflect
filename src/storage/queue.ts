@@ -1,0 +1,157 @@
+/**
+ * Queue management for captured learnings.
+ * Stores candidates as a JSON file until /reflect processes them.
+ */
+
+import { readFile, writeFile, mkdir } from "node:fs/promises"
+import { join } from "node:path"
+import { generateId } from "../utils/id-gen"
+import { getErrorMessage } from "../utils/error"
+import { log } from "../utils/log"
+import { DEFAULT_PATHS } from "../config/paths"
+import type { PatternMatch } from "../detection/patterns"
+
+const locks = new Map<string, Promise<void>>()
+
+export interface QueuePattern {
+  type: string
+  pattern: string
+  confidence: number
+  strength?: string
+  text?: string
+}
+
+export interface QueueEntry {
+  id: string
+  timestamp: number
+  sessionId: string
+  projectPath: string
+  sentiment: "correction" | "positive"
+  matches: QueuePattern[]
+  text: string
+}
+
+export interface QueueData {
+  version: 1
+  entries: QueueEntry[]
+}
+
+let _queueFileOverride: string | undefined
+
+export function setQueueFile(path: string | undefined): void {
+  _queueFileOverride = path
+}
+
+function resolveQueuePath(): string {
+  return _queueFileOverride ?? process.env.OPENCODE_REFLECT_QUEUE_PATH ?? DEFAULT_PATHS.QUEUE_FILE
+}
+
+function getQueueDir(): string {
+  return join(resolveQueuePath(), "..")
+}
+
+function getQueueFile(): string {
+  return resolveQueuePath()
+}
+
+function emptyQueue(): QueueData {
+  return { version: 1, entries: [] }
+}
+
+export async function readQueue(): Promise<QueueData> {
+  try {
+    const raw = await readFile(getQueueFile(), "utf-8")
+    const parsed: unknown = JSON.parse(raw)
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      Array.isArray(parsed) ||
+      !Array.isArray((parsed as Record<string, unknown>).entries)
+    ) {
+      log.warn("Queue file has unexpected structure, resetting")
+      return emptyQueue()
+    }
+    return parsed as QueueData
+  } catch (err) {
+    const code = err instanceof Error && 'code' in err ? (err as NodeJS.ErrnoException).code : undefined
+    if (code !== "ENOENT") {
+      log.warn(`Failed to read queue: ${getErrorMessage(err)}`)
+    }
+    return emptyQueue()
+  }
+}
+
+export async function writeQueue(data: QueueData): Promise<void> {
+  const dir = getQueueDir()
+  await mkdir(dir, { recursive: true })
+  await writeFile(getQueueFile(), JSON.stringify(data, null, 2), "utf-8")
+}
+
+async function withLock<T>(file: string, fn: () => Promise<T>): Promise<T> {
+  const existing = locks.get(file)
+  
+  const operation = (async () => {
+    if (existing) await existing
+    return await fn()
+  })()
+  
+  const voidOp = operation.then(() => {}, () => {})
+  locks.set(file, voidOp)
+  
+  try {
+    return await operation
+  } finally {
+    if (locks.get(file) === voidOp) {
+      locks.delete(file)
+    }
+  }
+}
+
+export async function appendToQueue(
+  sessionId: string,
+  projectPath: string,
+  text: string,
+  matches: PatternMatch[],
+): Promise<QueueEntry> {
+  return withLock(getQueueFile(), async () => {
+    const queue = await readQueue()
+    
+    const hasPositive = matches.some(m => m.type === "positive")
+    const sentiment: "correction" | "positive" = hasPositive ? "positive" : "correction"
+    
+    const queuePatterns: QueuePattern[] = matches.map(m => ({
+      type: m.type,
+      pattern: m.pattern,
+      confidence: m.confidence,
+      strength: m.strength,
+      text: m.text,
+    }))
+    
+    const entry: QueueEntry = {
+      id: generateId(),
+      timestamp: Date.now(),
+      sessionId,
+      projectPath,
+      sentiment,
+      matches: queuePatterns,
+      text,
+    }
+    queue.entries.push(entry)
+    await writeQueue(queue)
+    return entry
+  })
+}
+
+export async function clearQueue(): Promise<number> {
+  return withLock(getQueueFile(), async () => {
+    const queue = await readQueue()
+    const count = queue.entries.length
+    await writeQueue(emptyQueue())
+    return count
+  })
+}
+
+export async function queueSize(): Promise<number> {
+  const queue = await readQueue()
+  return queue.entries.length
+}
