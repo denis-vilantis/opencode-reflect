@@ -161,6 +161,26 @@ describe("createReflectScanTool", () => {
           })
         )
       })
+
+      test("does not double-count current session when it appears in session.list()", async () => {
+        // In production, the current session IS in session.list() — it must be deduped
+        mockSessionList.mockImplementation(async () => ({
+          data: [
+            { id: "ses_current" },  // current session appears in list
+            { id: "ses_other_1" },
+            { id: "ses_other_2" },
+          ]
+        }))
+
+        mockSessionMessages.mockImplementation(async () => ({ data: [] }))
+
+        await tool.execute({ limit: 3 }, mockToolContext)
+
+        // ses_current filtered from recentSessionIds, then re-added once = 3 total, not 4
+        const calledIds = mockSessionMessages.mock.calls.map((c: any) => c[0].path.id)
+        expect(calledIds.filter((id: string) => id === "ses_current").length).toBe(1)
+        expect(mockSessionMessages).toHaveBeenCalledTimes(3)
+      })
     })
 
     describe("pattern detection", () => {
@@ -386,16 +406,33 @@ describe("createReflectScanTool", () => {
         expect(result).toBe("No corrections or learnings found in scanned sessions.")
       })
 
-      test("handles missing message info gracefully", async () => {
+      test("skips messages without role field (no info.role = not matched as user)", async () => {
         mockSessionMessages.mockImplementation(async () => ({
           data: [{
+            // No info field — msg.info?.role is undefined, not 'user', so skipped
             parts: [{ type: "text", text: "no, that's wrong - use mkIf here" }],
           }],
         }))
 
         const result = await tool.execute({ session_id: "ses_test" }, mockToolContext)
 
+        // Message is skipped because role check fails, not due to graceful handling
         expect(result).toBe("No corrections or learnings found in scanned sessions.")
+      })
+
+      test("processes messages with info but missing sub-fields", async () => {
+        mockSessionMessages.mockImplementation(async () => ({
+          data: [{
+            // Has info.role but no id or time
+            info: { role: "user" },
+            parts: [{ type: "text", text: "no, that's wrong - use mkIf here" }],
+          }],
+        }))
+
+        const result = await tool.execute({ session_id: "ses_test" }, mockToolContext)
+
+        // Should find the pattern — missing id/time are handled gracefully
+        expect(result).toContain("1 potential learning(s)")
       })
     })
 
@@ -430,6 +467,13 @@ describe("createReflectScanTool", () => {
       expect(mockSessionList).not.toHaveBeenCalled()
       expect(mockSessionMessages).not.toHaveBeenCalled()
       expect(typeof result).toBe("string")
+    })
+
+    test("warns when session_id and historyDays are both provided", async () => {
+      const result = await tool.execute({ historyDays: 7, session_id: "ses_specific" }, mockToolContext)
+
+      expect(result).toContain("session_id is ignored when historyDays is set")
+      expect(mockSessionMessages).not.toHaveBeenCalled()
     })
   })
 

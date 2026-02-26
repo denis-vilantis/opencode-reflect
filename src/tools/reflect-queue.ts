@@ -11,12 +11,12 @@ import { formatScanResults } from "../utils/format-scan-result"
 import type { QueueData } from "../storage/queue"
 
 export interface ReflectQueueOps {
-  readQueue?: () => Promise<QueueData>
-  clearQueue?: () => Promise<number>
-  queueSize?: () => Promise<number>
+  readQueue?: (projectPath?: string) => Promise<QueueData>
+  clearQueue?: (projectPath?: string) => Promise<number>
+  queueSize?: (projectPath?: string) => Promise<number>
 }
 
-export function createReflectQueueTool(_ctx: ReflectContext, ops: ReflectQueueOps = {}): ToolDefinition {
+export function createReflectQueueTool(ctx: ReflectContext, ops: ReflectQueueOps = {}): ToolDefinition {
   const readQueue = ops.readQueue ?? _readQueue
   const clearQueue = ops.clearQueue ?? _clearQueue
   const queueSize = ops.queueSize ?? _queueSize
@@ -32,7 +32,7 @@ export function createReflectQueueTool(_ctx: ReflectContext, ops: ReflectQueueOp
     execute: async (args: { action: "read" | "count" | "clear" }) => {
       switch (args.action) {
         case "read": {
-          const queue = await readQueue()
+          const queue = await readQueue(ctx.directory)
           if (queue.entries.length === 0) {
             return "Queue is empty. No pending learnings."
           }
@@ -40,11 +40,11 @@ export function createReflectQueueTool(_ctx: ReflectContext, ops: ReflectQueueOp
           return `${queue.entries.length} pending learning(s):\n\n${lines.join("\n\n")}`
         }
         case "count": {
-          const count = await queueSize()
+          const count = await queueSize(ctx.directory)
           return `${count} pending learning(s) in queue.`
         }
         case "clear": {
-          const cleared = await clearQueue()
+          const cleared = await clearQueue(ctx.directory)
           return `Cleared ${cleared} learning(s) from queue.`
         }
       }

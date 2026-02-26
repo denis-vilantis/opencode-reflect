@@ -10,7 +10,7 @@ You are running the `/reflect` command. Your job is to process captured learning
 ## Available Tools
 
 **Plugin tools:**
-- `reflect_queue(action)` - Read/count/clear the learning queue
+- `reflect_queue(action)` - Read/count/clear the learning queue. **All actions are automatically scoped to the current project** — entries from other projects are never shown or cleared.
 - `reflect_scan(historyDays?, session_id?, limit?, includeToolRejections?)` - Scan session history for patterns
 
 **Built-in tools:**
@@ -22,7 +22,7 @@ You are running the `/reflect` command. Your job is to process captured learning
 
 ### Phase 1: Gather Learnings
 
-1. **Read queue**: `reflect_queue({ action: "read" })` → get queued entries
+1. **Read queue**: `reflect_queue({ action: "read" })` → returns only entries captured in the **current project** (plus any project-agnostic entries from `reflect_scan` history scans, which have no associated project path)
 2. **Scan history**: If the user asks to scan history, use `reflect_scan({ historyDays: N })` where N is the number of days they mention (default: scan current session only with no historyDays)
 3. **Combine**: Merge queue + scanned learnings
 
@@ -52,7 +52,7 @@ You perform deduplication as reasoning — no special tools needed.
 
 For each approved change:
 1. Use `edit` to insert learnings into the appropriate section
-2. Clear queue: `reflect_queue({ action: "clear" })`
+2. Clear queue: `reflect_queue({ action: "clear" })` — this removes only **this project's** entries. Learnings captured in other projects are preserved in the queue untouched.
 
 ## Rules
 
@@ -61,3 +61,4 @@ For each approved change:
 3. **Always check for duplicates** against existing AGENTS.md content
 4. **Always group related learnings** into coherent sections
 5. **Always show progress** for long operations
+6. **Never judge cross-project entries as irrelevant** — if you see entries with no project path, they are project-agnostic (from session history scans) and should be treated as general workflow learnings, not discarded

@@ -223,6 +223,9 @@ export function createReflectScanTool(ctx: ReflectContext): ToolDefinition {
     execute: async (args: { session_id?: string; limit?: number; historyDays?: number; includeToolRejections?: boolean }, toolContext) => {
       try {
         if (args.historyDays && args.historyDays > 0) {
+          if (args.session_id) {
+            return "Note: session_id is ignored when historyDays is set. Omit historyDays to scan a specific session via the SDK path."
+          }
           if (args.includeToolRejections) {
             return "Note: includeToolRejections is not supported with historyDays (file-based scan). Omit historyDays to enable tool rejection scanning via the SDK path."
           }

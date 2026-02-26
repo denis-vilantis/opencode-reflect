@@ -79,12 +79,23 @@ describe("createCommitReminderHook", () => {
     expect(output.output).not.toContain("[opencode-reflect]")
   })
 
-  it("does not crash when title is undefined", async () => {
+  it("fires via output body fallback when title is undefined but output contains 'git commit'", async () => {
     await appendToQueue("s1", "/test", "remember: test", [
       { type: "explicit", pattern: "p", confidence: 0.9, strength: "strong", text: "remember: test" },
     ])
 
     const output = { title: undefined, output: "git commit -m 'feat: stuff'", metadata: {} as unknown }
+
+    await expect(hook(makeInput("bash"), output)).resolves.toBeUndefined()
+    expect(output.output).toContain("[opencode-reflect]")
+  })
+
+  it("does not fire when title is undefined and output does not contain 'git commit'", async () => {
+    await appendToQueue("s1", "/test", "remember: test", [
+      { type: "explicit", pattern: "p", confidence: 0.9, strength: "strong", text: "remember: test" },
+    ])
+
+    const output = { title: undefined, output: "echo hello world", metadata: {} as unknown }
 
     await expect(hook(makeInput("bash"), output)).resolves.toBeUndefined()
     expect(output.output).not.toContain("[opencode-reflect]")

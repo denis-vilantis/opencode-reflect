@@ -58,7 +58,7 @@ function emptyQueue(): QueueData {
   return { version: 1, entries: [] }
 }
 
-export async function readQueue(): Promise<QueueData> {
+export async function readQueue(projectPath?: string): Promise<QueueData> {
   try {
     const raw = await readFile(getQueueFile(), "utf-8")
     const parsed: unknown = JSON.parse(raw)
@@ -71,7 +71,14 @@ export async function readQueue(): Promise<QueueData> {
       log.warn("Queue file has unexpected structure, resetting")
       return emptyQueue()
     }
-    return parsed as QueueData
+    const data = parsed as QueueData
+    if (projectPath === undefined) return data
+    return {
+      ...data,
+      entries: data.entries.filter(
+        (e) => e.projectPath === projectPath || e.projectPath === "",
+      ),
+    }
   } catch (err) {
     const code = err instanceof Error && 'code' in err ? (err as NodeJS.ErrnoException).code : undefined
     if (code !== "ENOENT") {
@@ -114,7 +121,7 @@ export async function appendToQueue(
   matches: PatternMatch[],
 ): Promise<QueueEntry> {
   return withLock(getQueueFile(), async () => {
-    const queue = await readQueue()
+    const queue = await readQueue() // no filter — need full queue to append
     
     const hasPositive = matches.some(m => m.type === "positive")
     const sentiment: "correction" | "positive" = hasPositive ? "positive" : "correction"
@@ -142,16 +149,25 @@ export async function appendToQueue(
   })
 }
 
-export async function clearQueue(): Promise<number> {
+export async function clearQueue(projectPath?: string): Promise<number> {
   return withLock(getQueueFile(), async () => {
     const queue = await readQueue()
-    const count = queue.entries.length
-    await writeQueue(emptyQueue())
-    return count
+    if (projectPath === undefined) {
+      const count = queue.entries.length
+      await writeQueue(emptyQueue())
+      return count
+    }
+    const before = queue.entries.length
+    const remaining = queue.entries.filter((e) => e.projectPath !== projectPath)
+    await writeQueue({ ...queue, entries: remaining })
+    return before - remaining.length
   })
 }
 
-export async function queueSize(): Promise<number> {
+export async function queueSize(projectPath?: string): Promise<number> {
   const queue = await readQueue()
-  return queue.entries.length
+  if (projectPath === undefined) return queue.entries.length
+  return queue.entries.filter(
+    (e) => e.projectPath === projectPath || e.projectPath === "",
+  ).length
 }

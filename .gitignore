@@ -7,3 +7,4 @@ dist/
 result
 .sisyphus/
 ~/
+.direnv/

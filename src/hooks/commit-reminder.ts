@@ -18,7 +18,8 @@ export function createCommitReminderHook() {
       const title = (output.title ?? "").toLowerCase()
       
       if (tool !== "bash") return
-      if (!title.includes("commit")) return
+      const isCommit = title.includes("commit") || output.output.toLowerCase().includes("git commit")
+      if (!isCommit) return
 
       const count = await queueSize()
       if (count === 0) return

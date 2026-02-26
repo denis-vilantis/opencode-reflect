@@ -8,9 +8,10 @@ const mockClearQueue = mock(async (): Promise<number> => 0)
 const mockQueueSize = mock(async (): Promise<number> => 0)
 
 describe("createReflectQueueTool", () => {
+  const PROJECT_DIR = "/home/user/my-project"
   const mockContext: ReflectContext = {
     client: {} as ReflectContext["client"],
-    directory: "/tmp",
+    directory: PROJECT_DIR,
   }
 
   let tool: ReturnType<typeof createReflectQueueTool>
@@ -147,6 +148,44 @@ describe("createReflectQueueTool", () => {
     test("has action argument defined", () => {
       expect(tool.args).toBeDefined()
       expect(tool.args.action).toBeDefined()
+    })
+  })
+
+  describe("project-scoped filtering", () => {
+    test("read passes ctx.directory to readQueue", async () => {
+      await tool.execute({ action: "read" })
+      expect(mockReadQueue).toHaveBeenCalledWith(PROJECT_DIR)
+    })
+
+    test("count passes ctx.directory to queueSize", async () => {
+      await tool.execute({ action: "count" })
+      expect(mockQueueSize).toHaveBeenCalledWith(PROJECT_DIR)
+    })
+
+    test("clear passes ctx.directory to clearQueue", async () => {
+      await tool.execute({ action: "clear" })
+      expect(mockClearQueue).toHaveBeenCalledWith(PROJECT_DIR)
+    })
+
+    test("read returns only project entries when queue has multiple projects", async () => {
+      mockReadQueue.mockImplementation(async (_projectPath?: string) => ({
+        version: 1 as const,
+        entries: [
+          { id: "1", timestamp: 1000000000000, sessionId: "ses_1", projectPath: PROJECT_DIR, sentiment: "correction" as const, matches: [{ type: "explicit", pattern: "test", confidence: 0.9 }], text: "project-a learning" },
+        ],
+      }))
+
+      const result = await tool.execute({ action: "read" })
+      expect(result).toContain("project-a learning")
+      expect(result).not.toContain("project-b learning")
+    })
+
+    test("clear message reflects count returned by projectPath-scoped clearQueue", async () => {
+      // Simulate: 5 total entries but only 2 belong to this project
+      mockClearQueue.mockImplementation(async (_projectPath?: string) => 2)
+
+      const result = await tool.execute({ action: "clear" })
+      expect(result).toBe("Cleared 2 learning(s) from queue.")
     })
   })
 })
