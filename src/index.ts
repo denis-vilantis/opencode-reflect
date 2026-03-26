@@ -20,8 +20,8 @@ const plugin: Plugin = async (input) => {
 
   return {
     "chat.message": createCaptureHook(ctx.directory),
-    "tool.execute.after": createCommitReminderHook(),
-    "experimental.session.compacting": createCompactionWarnHook(),
+    "tool.execute.after": createCommitReminderHook(ctx),
+    "experimental.session.compacting": createCompactionWarnHook(ctx),
     event: createSessionStartHook(ctx),
     tool: {
       reflect_queue: createReflectQueueTool(ctx),

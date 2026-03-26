@@ -5,14 +5,15 @@
  * so the agent remembers there are pending learnings.
  */
 
+import type { ReflectContext } from "../index"
 import { queueSize as _queueSize } from "../storage/queue"
 import { log } from "../utils/log"
 
 export interface CompactionWarnOps {
-  queueSize?: () => Promise<number>
+  queueSize?: (projectPath?: string) => Promise<number>
 }
 
-export function createCompactionWarnHook(ops: CompactionWarnOps = {}) {
+export function createCompactionWarnHook(ctx: ReflectContext, ops: CompactionWarnOps = {}) {
   const queueSize = ops.queueSize ?? _queueSize
 
   return async (
@@ -20,11 +21,11 @@ export function createCompactionWarnHook(ops: CompactionWarnOps = {}) {
     output: { context: string[] },
   ): Promise<void> => {
     try {
-      const count = await queueSize()
+      const count = await queueSize(ctx.directory)
       if (count === 0) return
 
       output.context.push(
-        `[opencode-reflect] There are ${count} pending learning(s) in the reflect queue. Remind the user to run /reflect before ending the session.`,
+        `[opencode-reflect] There are ${count} pending learning(s) in the reflect queue for this project. Remind the user to run /reflect before ending the session.`,
       )
     } catch (error) {
       log.error("Compaction warn hook failed:", error)
