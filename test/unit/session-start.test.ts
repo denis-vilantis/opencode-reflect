@@ -2,10 +2,17 @@ import { describe, test, expect, beforeEach, mock } from "bun:test"
 import { createSessionStartHook } from "../../src/hooks/session-start"
 import type { ReflectContext } from "../../src/index"
 
-const mockQueueSize = mock(async () => 0)
+const mockQueueStats = mock(async () => ({ total: 0, thisProject: 0, otherProjects: 0 }))
+const mockIsOnCooldown = mock(async () => false)
+const mockSetCooldown = mock(async () => {})
 const mockShowToast = mock(async () => {})
 const mockLogError = mock(() => {})
 const mockLogDebug = mock(() => {})
+
+mock.module("../../src/storage/cooldowns", () => ({
+  isOnCooldown: mockIsOnCooldown,
+  setCooldown: mockSetCooldown,
+}))
 
 mock.module("../../src/utils/log", () => ({
   log: {
@@ -21,12 +28,16 @@ describe("createSessionStartHook", () => {
   let hook: ReturnType<typeof createSessionStartHook>
 
   beforeEach(() => {
-    mockQueueSize.mockClear()
+    mockQueueStats.mockClear()
+    mockIsOnCooldown.mockClear()
+    mockSetCooldown.mockClear()
     mockShowToast.mockClear()
     mockLogError.mockClear()
     mockLogDebug.mockClear()
 
-    mockQueueSize.mockImplementation(async () => 0)
+    mockQueueStats.mockImplementation(async () => ({ total: 0, thisProject: 0, otherProjects: 0 }))
+    mockIsOnCooldown.mockImplementation(async () => false)
+    mockSetCooldown.mockImplementation(async () => {})
     mockShowToast.mockImplementation(async () => {})
 
     mockContext = {
@@ -38,18 +49,22 @@ describe("createSessionStartHook", () => {
       directory: "/test",
     }
 
-    hook = createSessionStartHook(mockContext, { queueSize: mockQueueSize })
+    hook = createSessionStartHook(mockContext, {
+      queueStats: mockQueueStats,
+      isOnCooldown: mockIsOnCooldown,
+      setCooldown: mockSetCooldown,
+    })
   })
 
   describe("event filtering", () => {
     test("processes session.created events", async () => {
-      mockQueueSize.mockImplementation(async () => 1)
+      mockQueueStats.mockImplementation(async () => ({ total: 1, thisProject: 1, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
       })
 
-      expect(mockQueueSize).toHaveBeenCalledTimes(1)
+      expect(mockQueueStats).toHaveBeenCalledTimes(1)
     })
 
     test("ignores non-session.created events", async () => {
@@ -57,7 +72,7 @@ describe("createSessionStartHook", () => {
         event: { type: "session.ended" },
       })
 
-      expect(mockQueueSize).not.toHaveBeenCalled()
+      expect(mockQueueStats).not.toHaveBeenCalled()
       expect(mockShowToast).not.toHaveBeenCalled()
     })
 
@@ -66,7 +81,7 @@ describe("createSessionStartHook", () => {
         event: { type: "session.updated" },
       })
 
-      expect(mockQueueSize).not.toHaveBeenCalled()
+      expect(mockQueueStats).not.toHaveBeenCalled()
     })
 
     test("ignores message events", async () => {
@@ -74,13 +89,13 @@ describe("createSessionStartHook", () => {
         event: { type: "message.created" },
       })
 
-      expect(mockQueueSize).not.toHaveBeenCalled()
+      expect(mockQueueStats).not.toHaveBeenCalled()
     })
   })
 
   describe("toast display", () => {
     test("shows toast when queue has entries", async () => {
-      mockQueueSize.mockImplementation(async () => 3)
+      mockQueueStats.mockImplementation(async () => ({ total: 3, thisProject: 3, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
@@ -90,7 +105,7 @@ describe("createSessionStartHook", () => {
       expect(mockShowToast).toHaveBeenCalledWith({
         body: {
           title: "Pending Learnings",
-          message: "You have 3 learning(s) queued. Run /reflect to consolidate.",
+          message: "You have 3 learning(s) queued for this project. Run /reflect to consolidate.",
           variant: "info",
           duration: 5000,
         },
@@ -98,7 +113,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("shows toast for single entry", async () => {
-      mockQueueSize.mockImplementation(async () => 1)
+      mockQueueStats.mockImplementation(async () => ({ total: 1, thisProject: 1, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
@@ -110,7 +125,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("shows toast for large queue", async () => {
-      mockQueueSize.mockImplementation(async () => 99)
+      mockQueueStats.mockImplementation(async () => ({ total: 99, thisProject: 99, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
@@ -122,7 +137,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("toast has info variant", async () => {
-      mockQueueSize.mockImplementation(async () => 5)
+      mockQueueStats.mockImplementation(async () => ({ total: 5, thisProject: 5, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
@@ -133,7 +148,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("toast has 5 second duration", async () => {
-      mockQueueSize.mockImplementation(async () => 5)
+      mockQueueStats.mockImplementation(async () => ({ total: 5, thisProject: 5, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
@@ -144,7 +159,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("toast title is 'Pending Learnings'", async () => {
-      mockQueueSize.mockImplementation(async () => 2)
+      mockQueueStats.mockImplementation(async () => ({ total: 2, thisProject: 2, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
@@ -155,7 +170,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("toast message mentions /reflect command", async () => {
-      mockQueueSize.mockImplementation(async () => 3)
+      mockQueueStats.mockImplementation(async () => ({ total: 3, thisProject: 3, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
@@ -169,7 +184,7 @@ describe("createSessionStartHook", () => {
 
   describe("empty queue behavior", () => {
     test("skips toast when queue is empty", async () => {
-      mockQueueSize.mockImplementation(async () => 0)
+      mockQueueStats.mockImplementation(async () => ({ total: 0, thisProject: 0, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
@@ -179,19 +194,19 @@ describe("createSessionStartHook", () => {
     })
 
     test("calls queueSize even when queue is empty", async () => {
-      mockQueueSize.mockImplementation(async () => 0)
+      mockQueueStats.mockImplementation(async () => ({ total: 0, thisProject: 0, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
       })
 
-      expect(mockQueueSize).toHaveBeenCalledTimes(1)
+      expect(mockQueueStats).toHaveBeenCalledTimes(1)
     })
   })
 
   describe("error handling", () => {
     test("handles queueSize() errors gracefully", async () => {
-      mockQueueSize.mockImplementation(async () => {
+      mockQueueStats.mockImplementation(async () => {
         throw new Error("Queue read failed")
       })
 
@@ -208,7 +223,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("handles showToast() errors gracefully", async () => {
-      mockQueueSize.mockImplementation(async () => 3)
+      mockQueueStats.mockImplementation(async () => ({ total: 3, thisProject: 3, otherProjects: 0 }))
       mockShowToast.mockImplementation(async () => {
         throw new Error("Toast display failed")
       })
@@ -225,7 +240,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("handles toast errors with non-Error objects", async () => {
-      mockQueueSize.mockImplementation(async () => 2)
+      mockQueueStats.mockImplementation(async () => ({ total: 2, thisProject: 2, otherProjects: 0 }))
       mockShowToast.mockImplementation(async () => {
         throw "String error"
       })
@@ -240,7 +255,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("does not crash when toast fails", async () => {
-      mockQueueSize.mockImplementation(async () => 5)
+      mockQueueStats.mockImplementation(async () => ({ total: 5, thisProject: 5, otherProjects: 0 }))
       mockShowToast.mockImplementation(async () => {
         throw new Error("Critical toast failure")
       })
@@ -251,7 +266,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("logs outer errors with error level", async () => {
-      mockQueueSize.mockImplementation(async () => {
+      mockQueueStats.mockImplementation(async () => {
         throw new Error("Outer error")
       })
 
@@ -266,7 +281,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("logs toast errors with debug level", async () => {
-      mockQueueSize.mockImplementation(async () => 1)
+      mockQueueStats.mockImplementation(async () => ({ total: 1, thisProject: 1, otherProjects: 0 }))
       mockShowToast.mockImplementation(async () => {
         throw new Error("Toast error")
       })
@@ -282,13 +297,13 @@ describe("createSessionStartHook", () => {
 
   describe("queueSize integration", () => {
     test("calls queueSize for session.created events", async () => {
-      mockQueueSize.mockImplementation(async () => 2)
+      mockQueueStats.mockImplementation(async () => ({ total: 2, thisProject: 2, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },
       })
 
-      expect(mockQueueSize).toHaveBeenCalledTimes(1)
+      expect(mockQueueStats).toHaveBeenCalledTimes(1)
     })
 
     test("does not call queueSize for other events", async () => {
@@ -296,13 +311,88 @@ describe("createSessionStartHook", () => {
         event: { type: "session.ended" },
       })
 
-      expect(mockQueueSize).not.toHaveBeenCalled()
+      expect(mockQueueStats).not.toHaveBeenCalled()
+    })
+
+    test("passes project directory to queueSize", async () => {
+      mockQueueStats.mockImplementation(async () => ({ total: 1, thisProject: 1, otherProjects: 0 }))
+
+      await hook({
+        event: { type: "session.created" },
+      })
+
+      expect(mockQueueStats).toHaveBeenCalledWith("/test")
+    })
+  })
+
+  describe("cooldown behavior", () => {
+    test("skips toast when on cooldown", async () => {
+      mockQueueStats.mockImplementation(async () => ({ total: 3, thisProject: 3, otherProjects: 0 }))
+      mockIsOnCooldown.mockImplementation(async () => true)
+
+      await hook({
+        event: { type: "session.created" },
+      })
+
+      expect(mockShowToast).not.toHaveBeenCalled()
+      expect(mockSetCooldown).not.toHaveBeenCalled()
+    })
+
+    test("logs debug message when on cooldown", async () => {
+      mockQueueStats.mockImplementation(async () => ({ total: 3, thisProject: 3, otherProjects: 0 }))
+      mockIsOnCooldown.mockImplementation(async () => true)
+
+      await hook({
+        event: { type: "session.created" },
+      })
+
+      expect(mockLogDebug).toHaveBeenCalledWith(
+        "Session start notification on cooldown, skipping"
+      )
+    })
+
+    test("sets cooldown after showing toast", async () => {
+      mockQueueStats.mockImplementation(async () => ({ total: 3, thisProject: 3, otherProjects: 0 }))
+      mockIsOnCooldown.mockImplementation(async () => false)
+
+      await hook({
+        event: { type: "session.created" },
+      })
+
+      expect(mockSetCooldown).toHaveBeenCalledTimes(1)
+      expect(mockSetCooldown).toHaveBeenCalledWith(
+        "session-start:/test",
+        5 * 60 * 1000
+      )
+    })
+
+    test("does not set cooldown when on cooldown", async () => {
+      mockQueueStats.mockImplementation(async () => ({ total: 3, thisProject: 3, otherProjects: 0 }))
+      mockIsOnCooldown.mockImplementation(async () => true)
+
+      await hook({
+        event: { type: "session.created" },
+      })
+
+      expect(mockSetCooldown).not.toHaveBeenCalled()
+    })
+
+    test("uses project-scoped cooldown key", async () => {
+      mockQueueStats.mockImplementation(async () => ({ total: 1, thisProject: 1, otherProjects: 0 }))
+      mockIsOnCooldown.mockImplementation(async () => false)
+
+      await hook({
+        event: { type: "session.created" },
+      })
+
+      expect(mockSetCooldown.mock.calls[0][0]).toContain("session-start:")
+      expect(mockSetCooldown.mock.calls[0][0]).toContain("/test")
     })
   })
 
   describe("event properties", () => {
     test("handles events with properties", async () => {
-      mockQueueSize.mockImplementation(async () => 1)
+      mockQueueStats.mockImplementation(async () => ({ total: 1, thisProject: 1, otherProjects: 0 }))
 
       await hook({
         event: {
@@ -315,7 +405,7 @@ describe("createSessionStartHook", () => {
     })
 
     test("handles events without properties", async () => {
-      mockQueueSize.mockImplementation(async () => 1)
+      mockQueueStats.mockImplementation(async () => ({ total: 1, thisProject: 1, otherProjects: 0 }))
 
       await hook({
         event: { type: "session.created" },

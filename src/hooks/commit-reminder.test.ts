@@ -10,10 +10,13 @@ describe("createCommitReminderHook", () => {
   let hook: ReturnType<typeof createCommitReminderHook>
   let tempDir: string
 
+  const mockGitStatus = { isRepo: true, isDirty: false, staged: 0, modified: 0, untracked: 0 }
+
   beforeEach(async () => {
     tempDir = await mkdtemp(join(tmpdir(), "reflect-test-"))
     setQueueFile(join(tempDir, "queue.json"))
-    hook = createCommitReminderHook()
+    const ctx: ReflectContext = { client: {} as any, directory: tempDir }
+    hook = createCommitReminderHook(ctx, { getGitStatus: async () => mockGitStatus })
   })
 
   afterEach(async () => {
@@ -34,7 +37,7 @@ describe("createCommitReminderHook", () => {
   })
 
   it("appends reminder when bash tool runs git commit and queue is non-empty", async () => {
-    await appendToQueue("s1", "/test", "remember: test", [
+    await appendToQueue("s1", tempDir, "remember: test", [
       { type: "explicit", pattern: "p", confidence: 0.9, strength: "strong", text: "remember: test" },
     ])
 
@@ -43,7 +46,7 @@ describe("createCommitReminderHook", () => {
     await hook(makeInput("bash"), output)
 
     expect(output.output).toContain("[opencode-reflect]")
-    expect(output.output).toContain("1 pending learning")
+    expect(output.output).toContain("1 learning(s) queued for this project")
   })
 
   it("does not append reminder when queue is empty", async () => {
@@ -56,7 +59,7 @@ describe("createCommitReminderHook", () => {
   })
 
   it("does not trigger for non-bash tools", async () => {
-    await appendToQueue("s1", "/test", "remember: test", [
+    await appendToQueue("s1", tempDir, "remember: test", [
       { type: "explicit", pattern: "p", confidence: 0.9, strength: "strong", text: "remember: test" },
     ])
 
@@ -68,7 +71,7 @@ describe("createCommitReminderHook", () => {
   })
 
   it("does not trigger for bash commands unrelated to git commit", async () => {
-    await appendToQueue("s1", "/test", "remember: test", [
+    await appendToQueue("s1", tempDir, "remember: test", [
       { type: "explicit", pattern: "p", confidence: 0.9, strength: "strong", text: "remember: test" },
     ])
 
@@ -80,7 +83,7 @@ describe("createCommitReminderHook", () => {
   })
 
   it("fires via output body fallback when title is undefined but output contains 'git commit'", async () => {
-    await appendToQueue("s1", "/test", "remember: test", [
+    await appendToQueue("s1", tempDir, "remember: test", [
       { type: "explicit", pattern: "p", confidence: 0.9, strength: "strong", text: "remember: test" },
     ])
 
@@ -91,7 +94,7 @@ describe("createCommitReminderHook", () => {
   })
 
   it("does not fire when title is undefined and output does not contain 'git commit'", async () => {
-    await appendToQueue("s1", "/test", "remember: test", [
+    await appendToQueue("s1", tempDir, "remember: test", [
       { type: "explicit", pattern: "p", confidence: 0.9, strength: "strong", text: "remember: test" },
     ])
 
@@ -102,10 +105,10 @@ describe("createCommitReminderHook", () => {
   })
 
   it("shows correct count with multiple queued entries", async () => {
-    await appendToQueue("s1", "/test", "learning 1", [
+    await appendToQueue("s1", tempDir, "learning 1", [
       { type: "explicit", pattern: "p", confidence: 0.9, strength: "strong", text: "learning 1" },
     ])
-    await appendToQueue("s2", "/test", "learning 2", [
+    await appendToQueue("s2", tempDir, "learning 2", [
       { type: "correction", pattern: "p", confidence: 0.7, strength: "strong", text: "learning 2" },
     ])
 
@@ -113,6 +116,6 @@ describe("createCommitReminderHook", () => {
 
     await hook(makeInput("bash"), output)
 
-    expect(output.output).toContain("2 pending learning(s)")
+    expect(output.output).toContain("2 learning(s) queued for this project")
   })
 })

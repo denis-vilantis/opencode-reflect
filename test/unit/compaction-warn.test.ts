@@ -24,7 +24,10 @@ describe("createCompactionWarnHook", () => {
 
     mockQueueSize.mockImplementation(async () => 0)
 
-    hook = createCompactionWarnHook({ queueSize: mockQueueSize })
+    hook = createCompactionWarnHook(
+      { client: { tui: { showToast: async () => {} } } as never, directory: "/test" },
+      { queueSize: mockQueueSize }
+    )
     input = { sessionID: "ses_test123" }
     output = { context: [] }
   })
