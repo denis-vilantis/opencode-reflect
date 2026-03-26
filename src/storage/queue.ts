@@ -171,3 +171,29 @@ export async function queueSize(projectPath?: string): Promise<number> {
     (e) => e.projectPath === projectPath || e.projectPath === "",
   ).length
 }
+
+export async function queueStats(projectPath?: string): Promise<{
+  total: number
+  thisProject: number
+  otherProjects: number
+}> {
+  const queue = await readQueue()
+
+  if (projectPath === undefined) {
+    return {
+      total: queue.entries.length,
+      thisProject: queue.entries.length,
+      otherProjects: 0
+    }
+  }
+
+  const thisProject = queue.entries.filter(
+    (e) => e.projectPath === projectPath || e.projectPath === ""
+  ).length
+
+  return {
+    total: queue.entries.length,
+    thisProject,
+    otherProjects: queue.entries.length - thisProject
+  }
+}
