@@ -25,6 +25,7 @@ export interface QueueEntry {
   id: string
   timestamp: number
   sessionId: string
+  messageId?: string
   projectPath: string
   sentiment: "correction" | "positive"
   matches: QueuePattern[]
@@ -119,6 +120,7 @@ export async function appendToQueue(
   projectPath: string,
   text: string,
   matches: PatternMatch[],
+  messageId?: string,
 ): Promise<QueueEntry> {
   return withLock(getQueueFile(), async () => {
     const queue = await readQueue() // no filter — need full queue to append
@@ -138,6 +140,7 @@ export async function appendToQueue(
       id: generateId(),
       timestamp: Date.now(),
       sessionId,
+      ...(messageId ? { messageId } : {}),
       projectPath,
       sentiment,
       matches: queuePatterns,

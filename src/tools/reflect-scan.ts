@@ -201,7 +201,7 @@ async function scanWithSDKAPI(
 export function createReflectScanTool(ctx: ReflectContext): ToolDefinition {
   return tool({
     description:
-      "Scan recent session history for user corrections and learnings that the capture hook may have missed. Returns structured results with pattern matches. Use during /reflect for thorough session analysis.",
+      "Scan recent session history for user corrections and learnings that the capture hook may have missed. Returns structured results with pattern matches. Each result includes sessionId and messageId — use session_read(session_id) or session_search(session_id, query) to fetch context around ambiguous entries. Use during /reflect for thorough session analysis.",
     args: {
       session_id: tool.schema
         .string()

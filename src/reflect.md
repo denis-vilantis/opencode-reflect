@@ -1,6 +1,6 @@
 ---
 description: "Consolidate captured learnings into AGENTS.md with user approval"
-allowed-tools: [reflect_queue, reflect_scan, read, write, edit, bash, grep, glob]
+allowed-tools: [reflect_queue, reflect_scan, session_read, session_search, read, write, edit, bash, grep, glob]
 ---
 
 # /reflect — Learning Consolidation
@@ -12,6 +12,10 @@ You are running the `/reflect` command. Your job is to process captured learning
 **Plugin tools:**
 - `reflect_queue(action)` - Read/count/clear the learning queue. **All actions are automatically scoped to the current project** — entries from other projects are never shown or cleared.
 - `reflect_scan(historyDays?, session_id?, limit?, includeToolRejections?)` - Scan session history for patterns
+
+**Session tools (for context lookup):**
+- `session_read(session_id, limit?)` - Read messages from a session in order (role/timestamp/text). Use `limit` to cap output.
+- `session_search(session_id, query)` - Search for text within a session. Returns matching message IDs with short excerpts.
 
 **Built-in tools:**
 - `read` / `write` / `edit` - File operations for reading and updating AGENTS.md
@@ -33,6 +37,10 @@ You perform deduplication as reasoning — no special tools needed.
 - Remove entries with identical or highly similar text (fuzzy word overlap)
 - Use `grep` to search for learnings already present in the target file. Skip any that are already documented.
 - Prioritize recent learnings over older ones.
+- **For ambiguous entries** whose text alone doesn't make the learning clear, fetch a narrow context window from the originating session:
+  1. Call `session_read({ session_id: '<sessionId>', limit: 30 })` to get session messages in order. If the entry header shows a `message: msg_...` ID, find that message in the list; otherwise use `session_search({ session_id: '<sessionId>', query: '<first ~40 chars of entry text>' })` to locate it.
+  2. Read roughly 10 messages before and 2 after the flagged message to understand what was being worked on and what went wrong.
+  3. **Skip this step if the entry text is self-evident.** Not every entry needs context lookup.
 
 ### Phase 3: Determine Target
 

@@ -7,6 +7,7 @@
 interface FormattableResult {
   timestamp: number
   sessionId: string
+  messageId?: string
   text: string
   patterns: Array<{ pattern: string; confidence: number }>
 }
@@ -15,6 +16,9 @@ export function formatScanResults(results: FormattableResult[]): string[] {
   return results.map((r, i) => {
     const date = new Date(r.timestamp).toISOString()
     const patterns = r.patterns.map((p) => `${p.pattern} (${p.confidence.toFixed(2)})`).join(", ")
-    return `[${i + 1}] ${date} | session: ${r.sessionId}\n    Patterns: ${patterns}\n    Text: ${r.text}`
+    const msgRef = r.messageId
+      ? `session: ${r.sessionId} | message: ${r.messageId}`
+      : `session: ${r.sessionId}`
+    return `[${i + 1}] ${date} | ${msgRef}\n    Patterns: ${patterns}\n    Text: ${r.text}`
   })
 }

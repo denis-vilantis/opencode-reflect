@@ -23,7 +23,7 @@ export function createReflectQueueTool(ctx: ReflectContext, ops: ReflectQueueOps
 
   return tool({
     description:
-      "Manage the opencode-reflect learnings queue. Actions: 'read' returns all queued entries, 'count' returns the number of entries, 'clear' removes all entries.",
+      "Manage the opencode-reflect learnings queue. Actions: 'read' returns all queued entries (each with sessionId and messageId for context lookup via session_read/session_search), 'count' returns the number of entries, 'clear' removes all entries.",
     args: {
       action: tool.schema
         .enum(["read", "count", "clear"])

@@ -38,7 +38,7 @@ export function createCaptureHook(projectDirectory: string) {
 
       const alreadyDocumented = await isAlreadyInAGENTS(fullText, projectDirectory)
       if (alreadyDocumented) return
-      await appendToQueue(input.sessionID, projectDirectory, fullText, matches)
+      await appendToQueue(input.sessionID, projectDirectory, fullText, matches, input.messageID)
     } catch (error) {
       log.error("Capture hook failed:", error)
     }
