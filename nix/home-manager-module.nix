@@ -2,14 +2,13 @@
   lib,
   config,
   pkgs,
-  namespace ? "internal",
   ...
 }: let
-  cfg = config.${namespace}.programs.opencode-extensions.opencode-reflect;
+  cfg = config.programs.opencode-reflect;
 in {
   _class = "homeManager";
 
-  options.${namespace}.programs.opencode-extensions.opencode-reflect = {
+  options.programs.opencode-reflect = {
     enable = lib.mkEnableOption "Enable opencode-reflect";
 
     package = lib.mkOption {
