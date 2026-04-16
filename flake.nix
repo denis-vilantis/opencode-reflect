@@ -16,7 +16,9 @@
     nixpkgs,
     flake-utils,
     nix-ai-tools,
-  }:
+  }: let
+    homeManagerModule = import ./nix/home-manager-module.nix {inherit self;};
+  in
     flake-utils.lib.eachDefaultSystem (system: let
       pkgs = import nixpkgs {inherit system;};
       opencode = nix-ai-tools.packages.${system}.opencode;
@@ -187,7 +189,7 @@
           pkgs.typescript
           opencode
           pkgs.git
-	  pkgs.just
+          pkgs.just
         ];
 
         shellHook = ''
@@ -201,5 +203,13 @@
           echo "  bun run typecheck - type check"
         '';
       };
-    });
+    })
+    // {
+      homeManagerModules = {
+        default = homeManagerModule;
+        opencode-reflect = homeManagerModule;
+      };
+
+      homeModules = self.homeManagerModules;
+    };
 }
