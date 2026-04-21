@@ -239,8 +239,68 @@ describe("detectPatterns", () => {
     })
   })
 
-  describe("multiple patterns boost", () => {
-    it("returns multiple matches when message triggers several patterns", () => {
+  describe("frustration patterns", () => {
+    it("detects 'ffs' as frustration", () => {
+      const matches = detectPatterns("ffs")
+      expect(matches.length).toBeGreaterThan(0)
+      expect(matches[0].type).toBe("frustration")
+      expect(matches[0].pattern).toBe("profanity")
+    })
+
+    it("detects 'wtf' as frustration", () => {
+      const matches = detectPatterns("wtf")
+      expect(matches.length).toBeGreaterThan(0)
+      expect(matches[0].type).toBe("frustration")
+    })
+
+    it("detects 'bs' as frustration", () => {
+      const matches = detectPatterns("bs")
+      expect(matches.length).toBeGreaterThan(0)
+      expect(matches[0].type).toBe("frustration")
+    })
+
+    it("detects 'bullshit' in context as frustration", () => {
+      const matches = detectPatterns("bullshit, that's not what I said")
+      expect(matches.length).toBeGreaterThan(0)
+      expect(matches[0].type).toBe("frustration")
+    })
+
+    it("detects frustrated question despite trailing question mark", () => {
+      const matches = detectPatterns("are you smokin crack?")
+      expect(matches.length).toBeGreaterThan(0)
+      expect(matches[0].type).toBe("frustration")
+    })
+
+    it("detects 'are you serious' as intense frustration", () => {
+      const matches = detectPatterns("are you serious right now")
+      expect(matches.length).toBeGreaterThan(0)
+      expect(matches[0].type).toBe("frustration")
+      expect(matches[0].pattern).toBe("intense frustration")
+    })
+
+    it("detects 'how many times' as high-confidence repeated frustration", () => {
+      const matches = detectPatterns("how many times do I have to say this?")
+      expect(matches.length).toBeGreaterThan(0)
+      expect(matches[0].type).toBe("frustration")
+      expect(matches[0].pattern).toBe("repeated frustration")
+      expect(matches[0].confidence).toBeGreaterThanOrEqual(0.85)
+    })
+
+    it("frustration matches are sorted by confidence (highest first)", () => {
+      const matches = detectPatterns("what the fuck, how many times")
+      expect(matches.length).toBeGreaterThan(0)
+      for (let i = 1; i < matches.length; i++) {
+        expect(matches[i - 1].confidence).toBeGreaterThanOrEqual(matches[i].confidence)
+      }
+    })
+
+    it("frustration match has correct strength for confidence >= 0.70", () => {
+      const matches = detectPatterns("ffs")
+      expect(matches[0].strength).toBe("strong")
+    })
+  })
+
+  describe("multiple patterns boost", () => {    it("returns multiple matches when message triggers several patterns", () => {
       const matches = detectPatterns("no, that's wrong — always use mkIf in this project")
       expect(matches.length).toBeGreaterThan(2)
     })

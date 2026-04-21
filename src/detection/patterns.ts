@@ -7,7 +7,7 @@
  */
 
 export interface PatternMatch {
-  type: "explicit" | "guardrail" | "correction" | "positive"
+  type: "explicit" | "guardrail" | "correction" | "positive" | "frustration"
   pattern: string
   confidence: number
   strength: "strong" | "weak"
@@ -45,6 +45,9 @@ const CONFIDENCE = {
   CORRECTION_STOP_BEING_DUMB: 0.85,
   CORRECTION_DIDNT_WORK: 0.70,
   POSITIVE: 0.70,
+  FRUSTRATION_PROFANITY: 0.80,
+  FRUSTRATION_INTENSE: 0.75,
+  FRUSTRATION_REPEAT: 0.85,
 } as const
 
 const TEXT_LENGTH = {
@@ -90,6 +93,9 @@ const PATTERNS: PatternDef[] = [
   { type: "correction", regex: /\b(?:stop|quit)\s+(?:being\s+)?(?:dumb|stupid|playing dumb)/i, confidence: CONFIDENCE.CORRECTION_STOP_BEING_DUMB, label: "stop being dumb" },
   { type: "correction", regex: /\bdid(?:n'?t| not)\s+(?:work|fix)/i, confidence: CONFIDENCE.CORRECTION_DIDNT_WORK, label: "didn't work" },
   { type: "positive", regex: /\b(?:perfect|exactly right|great approach|that'?s (?:correct|right|good))\b/i, confidence: CONFIDENCE.POSITIVE, label: "positive reinforcement" },
+  { type: "frustration", regex: /\b(?:ffs|wtf|wtaf|wth|omfg|fuck(?:ing)?|bullshit|bs|damn\s+it|holy\s+(?:shit|crap|hell)|for\s+(?:fuck|christ)(?:'?s)?\s+sake)\b/i, confidence: CONFIDENCE.FRUSTRATION_PROFANITY, label: "profanity" },
+  { type: "frustration", regex: /\b(?:are\s+you\s+(?:serious(?:ly)?|kidding(?:\s+me)?|blind|drunk|high|smoking|smokin|on\s+crack)|this\s+is\s+(?:ridiculous|insane|absurd)|unbelievable|i\s+give\s+up|jesus\s+(?:christ|fucking\s+christ))\b/i, confidence: CONFIDENCE.FRUSTRATION_INTENSE, label: "intense frustration" },
+  { type: "frustration", regex: /\b(?:how\s+many\s+times|we(?:'ve|\s+have)\s+(?:been\s+over|discussed)\s+this|same\s+(?:mistake|error|issue)\s+again)\b/i, confidence: CONFIDENCE.FRUSTRATION_REPEAT, label: "repeated frustration" },
 ]
 
 /**
@@ -110,13 +116,33 @@ const FALSE_POSITIVE_FILTERS: RegExp[] = [
 export function detectPatterns(text: string): PatternMatch[] {
   const trimmed = text.trim()
 
-  const isKnownShortPattern = /^(?:fix|rtfm)$/i.test(trimmed)
+  const isKnownShortPattern = /^(?:fix|rtfm|ffs|wtf|wtaf|wth|bs|omfg)$/i.test(trimmed)
   
   if (trimmed.length < TEXT_LENGTH.MIN_PATTERN && !isKnownShortPattern) return []
 
   const hasRememberPrefix = /^\s*remember\s*:/i.test(trimmed)
 
   if (trimmed.length > MAX_CAPTURE_PROMPT_LENGTH && !hasRememberPrefix) return []
+
+  // Check frustration patterns BEFORE false-positive filtering.
+  // Frustrated messages (e.g. "are you smokin crack?") would otherwise be
+  // dropped by the question-mark filter despite being valid feedback signals.
+  const frustrationMatches: PatternMatch[] = []
+  for (const pattern of PATTERNS) {
+    if (pattern.type !== "frustration") continue
+    if (pattern.regex.test(trimmed)) {
+      frustrationMatches.push({
+        type: "frustration",
+        pattern: pattern.label,
+        confidence: pattern.confidence,
+        strength: pattern.confidence >= STRONG_THRESHOLD ? "strong" : "weak",
+        text: trimmed,
+      })
+    }
+  }
+  if (frustrationMatches.length > 0) {
+    return frustrationMatches.sort((a, b) => b.confidence - a.confidence)
+  }
 
   for (const filter of FALSE_POSITIVE_FILTERS) {
     if (filter.test(trimmed)) return []
@@ -126,6 +152,7 @@ export function detectPatterns(text: string): PatternMatch[] {
   const matches: PatternMatch[] = []
 
   for (const pattern of PATTERNS) {
+    if (pattern.type === "frustration") continue
     if (pattern.regex.test(trimmed)) {
       let adjustedConfidence = pattern.confidence
 

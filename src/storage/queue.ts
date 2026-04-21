@@ -27,7 +27,7 @@ export interface QueueEntry {
   sessionId: string
   messageId?: string
   projectPath: string
-  sentiment: "correction" | "positive"
+  sentiment: "correction" | "positive" | "frustration"
   matches: QueuePattern[]
   text: string
 }
@@ -125,8 +125,9 @@ export async function appendToQueue(
   return withLock(getQueueFile(), async () => {
     const queue = await readQueue() // no filter — need full queue to append
     
+    const hasFrustration = matches.some(m => m.type === "frustration")
     const hasPositive = matches.some(m => m.type === "positive")
-    const sentiment: "correction" | "positive" = hasPositive ? "positive" : "correction"
+    const sentiment: "correction" | "positive" | "frustration" = hasFrustration ? "frustration" : hasPositive ? "positive" : "correction"
     
     const queuePatterns: QueuePattern[] = matches.map(m => ({
       type: m.type,

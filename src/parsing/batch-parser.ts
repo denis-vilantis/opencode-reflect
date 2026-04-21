@@ -77,6 +77,7 @@ export class BatchParser {
       const matches = detectPatterns(message.content);
       if (matches.length === 0) continue;
 
+      const hasFrustration = matches.some(m => m.type === "frustration");
       const hasPositive = matches.some(m => m.type === "positive");
 
       entries.push({
@@ -84,7 +85,7 @@ export class BatchParser {
         timestamp: message.timestamp,
         sessionId: session.sessionId,
         projectPath: "",
-        sentiment: hasPositive ? "positive" : "correction",
+        sentiment: hasFrustration ? "frustration" : hasPositive ? "positive" : "correction",
         matches,
         text: message.content,
       });
